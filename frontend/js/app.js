@@ -3,37 +3,54 @@ import { getJSON } from "./api.js";
 import { clock, SEVERITY_ICON } from "./format.js";
 import { currentTheme, toggleTheme } from "./theme.js";
 import { Overview, overallSeverity } from "./views/overview.js";
+import { CpuView } from "./views/cpu.js";
 import { PortsView } from "./views/ports.js";
 import { NginxView } from "./views/nginx.js";
+import { StorageView } from "./views/storage.js";
+import { DockerView } from "./views/docker.js";
 
 // Relative URLs so the app works at / and behind a sub-path proxy.
 const API = {
   live: "api/live",
   history: (range) => `api/history?range=${range}`,
   ports: "api/ports",
+  docker: "api/docker",
+  storage: "api/storage",
+  heavy: "api/storage/heavy",
   nginx: "api/nginx",
   nginxRaw: "api/nginx/raw",
 };
 
 const TABS = [
   ["overview", "Overview", "layout-dashboard"],
+  ["cpu", "CPU", "cpu"],
   ["ports", "Ports", "plug"],
+  ["storage", "Storage", "hard-drive"],
+  ["docker", "Docker", "container"],
   ["nginx", "Nginx", "server"],
 ];
 const RANGES = ["1h", "6h", "24h", "7d"];
 const LIVE_MS = 5000;
 const HISTORY_MS = 30000;
 const PORTS_MS = 15000;
+const DOCKER_MS = 10000;
 
 const state = { tab: "overview", range: "1h", mode: "chart", online: true, updated: null };
 const views = {
   overview: new Overview(),
+  cpu: new CpuView(),
   ports: new PortsView(),
+  docker: new DockerView(),
+  storage: new StorageView(() => refreshStorage(true)),
   nginx: new NginxView(() => getJSON(API.nginxRaw)),
 };
 
+const CHART_TABS = ["overview", "cpu"]; // tabs that show history charts and the range/mode controls
+const chartViews = () => CHART_TABS.map((t) => views[t]);
+
 const main = document.getElementById("main");
 const badge = document.getElementById("status-badge");
+const hostEl = document.getElementById("hostname");
 const themeBtn = document.getElementById("theme-btn");
 const tabsNav = document.getElementById("tabs");
 
@@ -54,7 +71,7 @@ function renderThemeButton() {
 themeBtn.addEventListener("click", () => {
   toggleTheme();
   renderThemeButton();
-  views.overview.rebuildCharts();
+  chartViews().forEach((v) => v.rebuildCharts());
 });
 
 function renderTabs() {
@@ -92,7 +109,7 @@ function setRange(range) {
 function setMode(mode) {
   state.mode = mode;
   pressed(modeSeg, mode);
-  views.overview.setMode(mode);
+  chartViews().forEach((v) => v.setMode(mode));
 }
 
 function showUpdated() {
@@ -110,7 +127,13 @@ async function refreshLive() {
     state.online = true;
     main.classList.remove("is-stale");
     state.updated = live.timestamp;
-    views.overview.update(live);
+    chartViews().forEach((v) => v.update(live));
+    const host = live.system?.hostname;
+    if (host) {
+      hostEl.textContent = host;
+      hostEl.title = host;
+      hostEl.hidden = false;
+    }
     const sev = overallSeverity(live);
     setBadge(sev, BADGE_LABEL[sev]);
   } catch {
@@ -123,17 +146,19 @@ async function refreshLive() {
 
 async function refreshHistory() {
   const id = ++historyRequest;
-  views.overview.setLoading(true);
+  chartViews().forEach((v) => v.setLoading(true));
   try {
     const res = await getJSON(API.history(state.range));
     if (id !== historyRequest) return; // a newer range was picked meanwhile
     if (res.error) throw new Error(res.error);
-    views.overview.setHistory(res);
-    views.overview.setMode(state.mode);
+    chartViews().forEach((v) => {
+      v.setHistory(res);
+      v.setMode(state.mode);
+    });
   } catch {
     /* previous render stays; the header badge reports connectivity */
   } finally {
-    if (id === historyRequest) views.overview.setLoading(false);
+    if (id === historyRequest) chartViews().forEach((v) => v.setLoading(false));
   }
 }
 
@@ -143,6 +168,21 @@ async function refreshPorts() {
   } catch (err) {
     views.ports.update({ error: err.message });
   }
+}
+
+async function refreshDocker() {
+  try {
+    views.docker.update(await getJSON(API.docker));
+  } catch (err) {
+    views.docker.update({ error: err.message });
+  }
+}
+
+async function refreshStorage(rescan = false) {
+  const [disks, heavy] = await Promise.allSettled([getJSON(API.storage), getJSON(rescan ? `${API.heavy}?rescan=1` : API.heavy)]);
+  views.storage.update(disks.status === "fulfilled" ? disks.value : { error: disks.reason.message });
+  if (heavy.status === "fulfilled") views.storage.updateHeavy(heavy.value);
+  else views.storage.updateHeavy({ files: [], error: heavy.reason.message });
 }
 
 async function refreshNginx() {
@@ -155,8 +195,10 @@ async function refreshNginx() {
 
 function refreshCurrent(manual = false) {
   refreshLive();
-  if (state.tab === "overview") refreshHistory();
+  if (CHART_TABS.includes(state.tab)) refreshHistory();
   else if (state.tab === "ports") refreshPorts();
+  else if (state.tab === "docker") refreshDocker();
+  else if (state.tab === "storage") refreshStorage();
   else if (state.tab === "nginx" && manual) refreshNginx();
 }
 
@@ -166,12 +208,15 @@ function route() {
   const id = (location.hash.match(/^#\/(\w+)/) || [])[1];
   state.tab = TABS.some(([t]) => t === id) ? id : "overview";
   renderTabs();
-  chartControls.hidden = state.tab !== "overview";
-  chartControls.style.display = state.tab === "overview" ? "contents" : "none";
+  const charts = CHART_TABS.includes(state.tab);
+  chartControls.hidden = !charts;
+  chartControls.style.display = charts ? "contents" : "none";
   clear(main).append(toolbar, views[state.tab].el);
-  document.title = `${TABS.find(([t]) => t === state.tab)[1]} · Pi Vitals`;
-  if (state.tab === "overview") refreshHistory();
+  document.title = `${TABS.find(([t]) => t === state.tab)[1]} · Vitals`;
+  if (CHART_TABS.includes(state.tab)) refreshHistory();
   else if (state.tab === "ports") refreshPorts();
+  else if (state.tab === "docker") refreshDocker();
+  else if (state.tab === "storage") refreshStorage();
   else refreshNginx();
   showUpdated();
 }
@@ -183,8 +228,10 @@ function every(ms, fn) {
 }
 
 every(LIVE_MS, refreshLive);
-every(HISTORY_MS, () => state.tab === "overview" && refreshHistory());
+every(HISTORY_MS, () => CHART_TABS.includes(state.tab) && refreshHistory());
 every(PORTS_MS, () => state.tab === "ports" && refreshPorts());
+every(PORTS_MS, () => state.tab === "storage" && refreshStorage());
+every(DOCKER_MS, () => state.tab === "docker" && refreshDocker());
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshCurrent();
 });

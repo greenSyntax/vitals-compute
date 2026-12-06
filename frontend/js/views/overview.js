@@ -1,6 +1,6 @@
 import { h, icon, clear, append } from "../dom.js";
 import { ChartCard } from "../charts.js";
-import { bytes, percent, uptime, severity, SEVERITY_LABEL, SEVERITY_ICON, SEVERITY_RANK } from "../format.js";
+import { bytes, percent, severity, SEVERITY_LABEL, SEVERITY_ICON, SEVERITY_RANK } from "../format.js";
 
 const RANGE_SECONDS = { "1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800 };
 
@@ -43,22 +43,22 @@ function status(sev) {
   return h("span", { class: "status", "data-sev": sev }, icon(SEVERITY_ICON[sev]), SEVERITY_LABEL[sev]);
 }
 
-function makeTile({ label, iconName, metric, unit }) {
+export function makeTile({ label, iconName, metric, unit, meter: hasMeter = true }) {
   const value = h("div", { class: "tile-value" }, "–");
   const sub = h("p", { class: "tile-sub" }, " ");
   const fill = h("span");
   const meter = h("div", { class: "meter", role: "meter", "aria-label": label, "aria-valuemin": "0", "aria-valuemax": "100" }, fill);
   const top = h("div", { class: "tile-top" }, h("span", { class: "tile-label" }, icon(iconName), label));
   const foot = h("div", { class: "tile-foot" }, sub);
-  const el = h("article", { class: "tile", "data-sev": "na" }, top, value, meter, foot);
+  const el = h("article", { class: "tile", "data-sev": "na" }, top, value, hasMeter ? meter : null, foot);
 
   return {
     el,
     set({ reading, text, subText, meterPct }) {
-      const sev = severity(metric, reading);
+      const sev = metric ? severity(metric, reading) : "na";
       el.dataset.sev = sev;
       foot.querySelector(".status")?.remove();
-      foot.append(status(sev));
+      if (metric) foot.append(status(sev));
       append(clear(value), [text ?? "–", reading != null && unit ? h("span", { class: "unit" }, unit) : null]);
       sub.textContent = subText || " ";
       sub.title = subText || ""; // the footer truncates on narrow tiles
@@ -68,10 +68,6 @@ function makeTile({ label, iconName, metric, unit }) {
       else meter.setAttribute("aria-valuenow", String(Math.round(pct)));
     },
   };
-}
-
-function kvRow(dt, dd) {
-  return [h("dt", null, dt), h("dd", null, dd)];
 }
 
 export class Overview {
@@ -87,11 +83,8 @@ export class Overview {
       cpu: new ChartCard({ title: "CPU usage", iconName: "activity", unit: "%", scale: "percent" }),
       memory: new ChartCard({ title: "Memory usage", iconName: "memory-stick", unit: "%", scale: "percent" }),
       temperature: new ChartCard({ title: "Temperature", iconName: "thermometer", unit: "°C", decimals: 1, scale: "temperature" }),
-      load: new ChartCard({ title: "Load average (1 min)", iconName: "gauge", decimals: 2, axisDecimals: 1, scale: "load", noun: "Load average" }),
     };
-    this.cores = h("div", { class: "bars" });
     this.storage = h("div");
-    this.system = h("dl", { class: "kv" });
 
     this.el = h(
       "div",
@@ -99,13 +92,7 @@ export class Overview {
       this.banner,
       h("section", { class: "grid-tiles", "aria-label": "Current readings" }, ...Object.values(this.tiles).map((t) => t.el)),
       h("section", { class: "grid-charts", "aria-label": "History" }, ...Object.values(this.charts).map((c) => c.el)),
-      h(
-        "section",
-        { class: "grid-3", "aria-label": "Details" },
-        h("article", { class: "card" }, h("div", { class: "card-head" }, h("h2", null, icon("cpu"), "Per-core usage")), this.cores),
-        h("article", { class: "card" }, h("div", { class: "card-head" }, h("h2", null, icon("hard-drive"), "Storage")), this.storage),
-        h("article", { class: "card" }, h("div", { class: "card-head" }, h("h2", null, icon("server"), "System")), this.system),
-      ),
+      h("article", { class: "card" }, h("div", { class: "card-head" }, h("h2", null, icon("hard-drive"), "Storage")), this.storage),
     );
   }
 
@@ -139,9 +126,7 @@ export class Overview {
     });
 
     this.#renderBanner(live.health?.throttling);
-    this.#renderCores(cpu.per_core_percent || []);
     this.#renderStorage(live.storage?.partitions || [], live.storage?.error);
-    this.#renderSystem(sys);
   }
 
   #renderBanner(t) {
@@ -160,22 +145,6 @@ export class Overview {
     }
   }
 
-  #renderCores(cores) {
-    clear(this.cores);
-    if (!cores.length) return this.cores.append(h("p", { class: "muted" }, "No data"));
-    cores.forEach((pct, i) => {
-      this.cores.append(
-        h(
-          "div",
-          { class: "bar-row" },
-          h("span", { class: "label" }, `Core ${i}`),
-          h("div", { class: "meter", role: "meter", "aria-label": `Core ${i}`, "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(pct)) }, h("span", { style: `width:${Math.min(100, pct)}%` })),
-          h("span", { class: "val" }, percent(pct)),
-        ),
-      );
-    });
-  }
-
   #renderStorage(parts, error) {
     clear(this.storage);
     if (!parts.length) return this.storage.append(h("p", { class: "muted" }, error || "No mounted volumes found"));
@@ -191,20 +160,6 @@ export class Overview {
         ),
       );
     }
-  }
-
-  #renderSystem(sys) {
-    clear(this.system);
-    const cpu = sys.cpu || {};
-    const swap = sys.swap || {};
-    const rows = [
-      ["Hostname", sys.hostname ?? "–"],
-      ["Uptime", uptime(sys.uptime_seconds)],
-      ["Load (1 / 5 / 15 min)", cpu.load_avg ? `${cpu.load_avg["1m"]} / ${cpu.load_avg["5m"]} / ${cpu.load_avg["15m"]}` : "–"],
-      ["CPU frequency", cpu.freq ? `${Math.round(cpu.freq.current_mhz)} MHz` : "–"],
-      ["Swap", swap.total ? `${bytes(swap.used)} of ${bytes(swap.total)} (${percent(swap.percent)})` : "None"],
-    ];
-    for (const [dt, dd] of rows) this.system.append(...kvRow(dt, dd));
   }
 
   setHistory(res) {

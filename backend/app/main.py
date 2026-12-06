@@ -8,11 +8,21 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 
 from app import db
-from app.collectors import health, nginx, ports, storage, system
+from app.collectors import docker, health, heavyfiles, nginx, ports, storage, system
 from app.config import settings
 from app.scheduler import Sampler
 
 mimetypes.add_type("font/woff2", ".woff2")  # missing from older Python mime tables
+
+
+def _scan_roots() -> list:
+    """PIVITALS_SCAN_PATHS (colon-separated), else every real mounted volume as its own root."""
+    if settings.scan_paths:
+        return [p for p in settings.scan_paths.split(":") if p]
+    return [p["mountpoint"] for p in storage.collect()["partitions"]]
+
+
+scanner = heavyfiles.HeavyFileScanner(_scan_roots, settings.scan_interval)
 
 
 @asynccontextmanager
@@ -21,7 +31,9 @@ async def lifespan(app: FastAPI):
         settings.db_path, settings.sample_interval, settings.flush_interval, settings.retention_days
     )
     sampler.start()
+    scanner.start()
     yield
+    scanner.stop()
     sampler.stop()
 
 
@@ -54,6 +66,23 @@ def api_live() -> dict:
 @app.get("/api/ports")
 def api_ports() -> dict:
     return _safe(ports.collect)
+
+
+@app.get("/api/storage")
+def api_storage() -> dict:
+    return _safe(storage.collect)
+
+
+@app.get("/api/storage/heavy")
+def api_storage_heavy(rescan: bool = False) -> dict:
+    """Latest heavy-file scan. ?rescan=1 asks for a fresh one (rate limited, runs in background)."""
+    started = scanner.rescan() if rescan else False
+    return {**scanner.snapshot(), "rescan_started": started}
+
+
+@app.get("/api/docker")
+def api_docker() -> dict:
+    return _safe(docker.collect)
 
 
 @app.get("/api/nginx")

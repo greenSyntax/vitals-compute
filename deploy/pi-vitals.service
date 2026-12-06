@@ -1,7 +1,7 @@
-# Pi Vitals API. Installed to /etc/systemd/system/pi-vitals.service by deploy/install.sh,
+# Vitals API. Installed to /etc/systemd/system/pi-vitals.service by deploy/install.sh,
 # which fills in the marked placeholders.
 [Unit]
-Description=Pi Vitals monitoring API
+Description=Vitals monitoring API
 After=network.target
 
 [Service]

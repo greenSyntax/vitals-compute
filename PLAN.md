@@ -207,7 +207,7 @@ Verified on macOS at desktop and 375 px widths, in dark and light, against the r
 - Network throughput and per-interface stats
 - Top processes by CPU and memory
 - Systemd service status list
-- Docker container overview
+- ~~Docker container overview~~ done (Docker tab)
 - Remote access via Tailscale
 - Export metrics in Prometheus format
 - HTTPS with a self-signed cert or mkcert

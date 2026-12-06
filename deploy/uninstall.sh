@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Removes Pi Vitals from this Pi.
+# Removes Vitals from this Pi.
 #
 #   sudo ./deploy/uninstall.sh [--purge]
 #
