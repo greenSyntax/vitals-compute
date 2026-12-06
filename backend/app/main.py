@@ -118,7 +118,17 @@ def api_history(metric: Optional[str] = None, range_: str = Query("1h", alias="r
     return _safe(query)
 
 
+class _RevalidatingStaticFiles(StaticFiles):
+    """Dev server only: without a Cache-Control header browsers keep old ES modules, so edits
+    don't show up. `no-cache` still allows 304 responses via ETag, so it stays cheap."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 # Dev convenience: serve the dashboard from the same process. In production Nginx serves the
 # static files and proxies /api here. Mounted last so it never shadows an API route.
 if settings.frontend_dir and os.path.isdir(settings.frontend_dir):
-    app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
+    app.mount("/", _RevalidatingStaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
