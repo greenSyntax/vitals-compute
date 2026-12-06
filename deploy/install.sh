@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pi Vitals installer for Raspberry Pi OS / Debian.
+# Vitals installer for Raspberry Pi OS / Debian.
 #
 #   sudo ./deploy/install.sh [options]
 #
@@ -15,6 +15,7 @@ PORT=8080
 BIND=0.0.0.0
 AUTH_USER=admin
 PROCESS_NAMES=0
+DOCKER=0
 SET_PASSWORD=0
 
 API_PORT=8000
@@ -39,6 +40,8 @@ Usage: sudo ./deploy/install.sh [options]
   --set-password    Ask for a new dashboard password even if one is already set
   --process-names   Let the Ports tab name processes owned by other users. Grants the
                     service CAP_SYS_PTRACE, a powerful capability: see the README.
+  --docker          Let the Docker tab read containers: adds the service user to the
+                    "docker" group. That group is root-equivalent on this machine: see the README.
   -h, --help        Show this help
 
 Set PIVITALS_PASSWORD to give the password non-interactively (it is visible in the
@@ -54,6 +57,7 @@ parse_args() {
       --auth-user) AUTH_USER="${2:?--auth-user needs a value}"; shift 2 ;;
       --set-password) SET_PASSWORD=1; shift ;;
       --process-names) PROCESS_NAMES=1; shift ;;
+      --docker) DOCKER=1; shift ;;
       -h | --help) usage; exit 0 ;;
       *) die "unknown option: $1 (see --help)" ;;
     esac
@@ -77,7 +81,7 @@ preflight() {
   command -v python3 >/dev/null || die "python3 is required"
   python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' || die "Python 3.9 or newer is required"
   command -v openssl >/dev/null || die "openssl is required (used to hash the dashboard password)"
-  [ -d "$SRC_DIR/backend/app" ] && [ -d "$SRC_DIR/frontend" ] || die "run this from a Pi Vitals checkout (missing backend/ or frontend/)"
+  [ -d "$SRC_DIR/backend/app" ] && [ -d "$SRC_DIR/frontend" ] || die "run this from a Vitals checkout (missing backend/ or frontend/)"
 }
 
 install_packages() {
@@ -174,6 +178,17 @@ install_sudoers() {
   rm -f "$tmp"
 }
 
+configure_docker() {
+  if [ "$DOCKER" -eq 1 ]; then
+    getent group docker >/dev/null || die "--docker needs Docker installed first (there is no \"docker\" group)"
+    warn "--docker adds $SVC_USER to the docker group, which can start a root shell on this machine"
+    usermod -aG docker "$SVC_USER"
+  elif id -nG "$SVC_USER" 2>/dev/null | tr ' ' '\n' | grep -qx docker; then
+    log "removing $SVC_USER from the docker group (re-run with --docker to keep Docker access)"
+    gpasswd -d "$SVC_USER" docker >/dev/null
+  fi
+}
+
 install_service() {
   log "installing the systemd service"
   if getent group video >/dev/null; then
@@ -258,7 +273,7 @@ summary() {
   [ "$PORT" -eq 80 ] || url_port=":$PORT"
   cat <<EOF
 
-Pi Vitals is running.
+Vitals is running.
 
   Open:      http://${ip:-$host}$url_port/   (or http://$host.local$url_port/)
   Login:     $AUTH_USER
@@ -282,6 +297,7 @@ main() {
   setup_venv
   setup_password
   install_sudoers
+  configure_docker
   install_service
   wait_for_api
   install_nginx_site

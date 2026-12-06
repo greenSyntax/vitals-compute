@@ -1,14 +1,14 @@
-# Pi Vitals: How It Works (Explained for a 10-Year-Old)
+# Vitals: How It Works (Explained for a 10-Year-Old)
 
-The system design and architecture of Pi Vitals in plain words. Every kid word comes with the grown-up word engineers use, so you can go from this page straight into the code.
+The system design and architecture of Vitals in plain words. Every kid word comes with the grown-up word engineers use, so you can go from this page straight into the code.
 
 _Last updated: 2026-10-21. Keep this file in step with the code: when the architecture changes, update it in the same change._
 
-## What is Pi Vitals?
+## What is Vitals?
 
-Pi Vitals is a doctor's check-up for a Raspberry Pi that lives on the Pi itself, and you read the results on a web page.
+Vitals is a doctor's check-up for a Raspberry Pi that lives on the Pi itself, and you read the results on a web page.
 
-A Raspberry Pi is a tiny computer, about the size of a pack of cards. Like a person, it can get hot, get tired, or run out of room. A doctor checks your vital signs: your temperature, your heartbeat, your breathing. Pi Vitals checks the Pi's vital signs every 5 seconds:
+A Raspberry Pi is a tiny computer, about the size of a pack of cards. Like a person, it can get hot, get tired, or run out of room. A doctor checks your vital signs: your temperature, your heartbeat, your breathing. Vitals checks the Pi's vital signs every 5 seconds:
 
 - **How hard its brain is working** (the CPU)
 - **How full its short-term memory is** (the memory, or RAM)
@@ -51,7 +51,7 @@ Read it from the top: you ask the doorkeeper, it hands you the page or passes yo
 
 ## Meet the team
 
-Pi Vitals is a team of small helpers, and each one has exactly one job.
+Vitals is a team of small helpers, and each one has exactly one job.
 
 Think of a tiny clinic inside the Pi. Here is who works there, what they do in kid words, and the name grown-ups use for them.
 
@@ -63,7 +63,7 @@ Think of a tiny clinic inside the Pi. Here is who works there, what they do in k
 | The receptionist | Answers questions like "how hot is the Pi right now?" or "show me the last hour" | API (FastAPI) | `backend/app/main.py` |
 | The picture board | The web page with tiles, charts and tables; asks the receptionist for fresh numbers every 5 seconds | Frontend (HTML, CSS, JavaScript, uPlot charts) | `frontend/` |
 | The doorkeeper | Checks your password, hands you the web page, and passes your questions to the receptionist | Nginx (web server and reverse proxy) | `deploy/nginx-pi-vitals.conf` |
-| The babysitter | Starts Pi Vitals when the Pi turns on, and picks it back up if it falls over | systemd service | `deploy/pi-vitals.service` |
+| The babysitter | Starts Vitals when the Pi turns on, and picks it back up if it falls over | systemd service | `deploy/pi-vitals.service` |
 | The special key | Lets the nurse read Nginx's settings with exactly two commands, and opens nothing else | sudo rule | `deploy/sudoers-pi-vitals` |
 | The builder | Sets up the whole clinic on a Pi with one command | Install script | `deploy/install.sh` |
 
@@ -86,27 +86,27 @@ The four big tiles at the top take a shortcut. Every 5 seconds the page asks `/a
 
 ## Keeping it safe
 
-Pi Vitals can see private things, like which doors are open and how Nginx is set up, so it has eight locks, and each one stops a different kind of trouble.
+Vitals can see private things, like which doors are open and how Nginx is set up, so it has eight locks, and each one stops a different kind of trouble.
 
 | Lock | In kid words | What it stops |
 | --- | --- | --- |
 | Password at the front door | Nobody sees the page without the password | Strangers on your network peeking (Nginx basic auth) |
 | The receptionist stays indoors | The receptionist only listens inside the Pi, never to the street | Anyone skipping the doorkeeper (the API listens on 127.0.0.1 only) |
 | Look, don't touch | No button anywhere can change the Pi, and the doorkeeper refuses anything except "show me" | Anyone using the dashboard to break things (read-only API; Nginx allows only GET and HEAD) |
-| A key for one cupboard | The special key opens exactly two Nginx commands, `nginx -T` and `nginx -v`, and nothing else | Pi Vitals growing into a master key (a narrow sudo rule, checked with `visudo` before it is installed) |
-| A helper with few powers | Pi Vitals runs as its own user, `pivitals`, which owns almost nothing | Damage spreading if something goes wrong (a dedicated system user plus systemd restrictions) |
+| A key for one cupboard | The special key opens exactly two Nginx commands, `nginx -T` and `nginx -v`, and nothing else | Vitals growing into a master key (a narrow sudo rule, checked with `visudo` before it is installed) |
+| A helper with few powers | Vitals runs as its own user, `pivitals`, which owns almost nothing | Damage spreading if something goes wrong (a dedicated system user plus systemd restrictions) |
 | Black marker on secrets | Passwords, keys and tokens in the Nginx settings are blacked out before you see them | Secrets leaking onto the screen (redaction) |
 | Only our own scripts | The page only runs code that came from the Pi itself; fonts and icons are stored on the Pi too | Sneaky code from the internet (a strict Content-Security-Policy, no CDN) |
 | A speed bump | Each visitor gets about 20 requests a second | Someone guessing passwords very fast (Nginx rate limit) |
 
-One lock is weaker than it sounds: the password travels across your home Wi-Fi without a secret envelope (plain HTTP, not HTTPS). Use Pi Vitals only on a home network you trust, or through a private tunnel such as Tailscale, and never open it to the whole internet.
+One lock is weaker than it sounds: the password travels across your home Wi-Fi without a secret envelope (plain HTTP, not HTTPS). Use Vitals only on a home network you trust, or through a private tunnel such as Tailscale, and never open it to the whole internet.
 
 ## Keeping the Pi happy
 
-A doctor shouldn't make the patient sicker, so Pi Vitals is built to use as little of the Pi as it can.
+A doctor shouldn't make the patient sicker, so Vitals is built to use as little of the Pi as it can.
 
-- **Go easy on the SD card.** An SD card wears out from too much writing, a bit like an eraser that gets smaller each time you use it. So the note-taker writes in batches every 30 seconds instead of every 5. The diary keeps only one summary per minute after a day. Pi Vitals also does not write a log line every time the page asks for numbers.
-- **Stay small.** The babysitter (systemd) stops Pi Vitals from using more than 256 MB of memory, and tells it to let more important jobs go first.
+- **Go easy on the SD card.** An SD card wears out from too much writing, a bit like an eraser that gets smaller each time you use it. So the note-taker writes in batches every 30 seconds instead of every 5. The diary keeps only one summary per minute after a day. Vitals also does not write a log line every time the page asks for numbers.
+- **Stay small.** The babysitter (systemd) stops Vitals from using more than 256 MB of memory, and tells it to let more important jobs go first.
 - **Pack light.** The chart library (uPlot) is about 50 KB and the font about 36 KB, so the page loads fast even on a slow network.
 - **Only ask while someone is looking.** When you switch to another browser tab, the page stops asking for numbers until you come back.
 - **Don't ask Nginx too often.** Reading the Nginx settings takes effort, so the answer is kept for 30 seconds and reused.
@@ -129,13 +129,13 @@ The project has three main rooms: `backend/` does the measuring and remembering,
 | Place | What is inside |
 | --- | --- |
 | `backend/app/main.py` | The receptionist: every `/api/...` question and its answer |
-| `backend/app/collectors/` | The nurse's tools: `system.py` (brain, memory), `health.py` (temperature, power), `storage.py` (backpack), `ports.py` (open doors), `nginx.py` (Nginx settings) |
+| `backend/app/collectors/` | The nurse's tools: `system.py` (brain, memory), `health.py` (temperature, power), `storage.py` (backpack), `ports.py` (open doors), `nginx.py` (Nginx settings), `docker.py` (the toy boxes, i.e. containers), `heavyfiles.py` (finds the biggest files) |
 | `backend/app/scheduler.py` | The note-taker |
 | `backend/app/db.py` | The diary: saving, squashing and reading notes |
 | `backend/app/config.py` | The settings you can change, all starting with `PIVITALS_` |
 | `backend/tests/` | More than 100 automatic checks that run in under a second |
 | `frontend/index.html` | The page itself |
-| `frontend/js/` | The page's brain: `app.js` (tabs and asking every 5 seconds), `charts.js` (drawing), `views/` (Overview, Ports, Nginx) |
+| `frontend/js/` | The page's brain: `app.js` (tabs and asking every 5 seconds), `charts.js` (drawing), `views/` (Overview, CPU, Ports, Storage, Docker, Nginx) |
 | `frontend/css/` | The look: `tokens.css` holds every colour, from the green palette |
 | `frontend/fonts/`, `icons/`, `vendor/` | Google Sans, Lucide icons and uPlot, stored on the Pi so no internet is needed |
 | `deploy/` | The builder (`install.sh`), the remover (`uninstall.sh`) and the settings for systemd, Nginx and sudo |

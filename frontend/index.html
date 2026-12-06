@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark light" />
     <meta name="description" content="Health, resource and network dashboard for this Raspberry Pi." />
-    <title>Pi Vitals</title>
+    <title>Vitals</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="vendor/uplot/uPlot.min.css" />
     <link rel="stylesheet" href="css/tokens.css" />
@@ -19,9 +19,12 @@
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="app-header">
       <div class="app-header-inner">
-        <a class="brand" href="#/overview" aria-label="Pi Vitals home">
+        <a class="brand" href="#/overview" aria-label="Vitals home">
           <svg class="icon" aria-hidden="true"><use href="icons/sprite.svg#activity"></use></svg>
-          Pi Vitals
+          <span class="brand-text">
+            <span class="brand-name">Vitals</span>
+            <span class="brand-host" id="hostname" hidden></span>
+          </span>
         </a>
         <nav class="tabs" aria-label="Sections" id="tabs"></nav>
         <div class="header-tools">
@@ -31,7 +34,7 @@
       </div>
     </header>
     <main id="main" tabindex="-1">
-      <noscript>Pi Vitals needs JavaScript to draw its charts.</noscript>
+      <noscript>Vitals needs JavaScript to draw its charts.</noscript>
     </main>
   </body>
 </html>

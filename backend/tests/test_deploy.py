@@ -57,7 +57,7 @@ def test_nginx_site_parses_and_has_expected_shape():
 def test_nginx_site_requires_login_and_hides_version():
     _, server = nginx_server()
     names = {s["name"]: s["args"] for s in server["block"] if s["block"] is None}
-    assert names["auth_basic"] == ["Pi Vitals"]
+    assert names["auth_basic"] == ["Vitals"]
     assert names["auth_basic_user_file"] == ["/etc/nginx/pi-vitals.htpasswd"]
     assert names["server_tokens"] == ["off"]
 
@@ -156,6 +156,7 @@ def test_install_help_exits_cleanly():
     result = run_install("--help")
     assert result.returncode == 0
     assert "--process-names" in result.stdout
+    assert "--docker" in result.stdout
 
 
 @pytest.mark.parametrize("args,message", [
@@ -193,3 +194,13 @@ def test_index_html_has_no_inline_script_or_handlers():
     html = (FRONTEND / "index.html").read_text()
     assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html)
     assert not re.search(r"\son\w+\s*=", html)
+
+
+def test_docker_access_is_opt_in_and_revoked_when_not_requested():
+    text = (DEPLOY / "install.sh").read_text()
+    assert "DOCKER=0" in text  # off by default
+    assert text.count("usermod -aG docker") == 1 and "gpasswd -d" in text
+
+
+def test_unit_does_not_grant_docker_group_itself():
+    assert "docker" not in render("pi-vitals.service")
